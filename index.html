@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EKOTRONIK CHARGER PRO — ANDROID</title>
+<script src="https://unpkg.com/paho-mqtt@1.1.0/paho-mqtt-min.js">
+(function(){
+  let deferredPrompt = null;
+  const isFile = location.protocol === 'file:';
+  const isHttps = location.protocol === 'https:' || location.hostname === 'localhost';
+
+  function info(txt, cls){
+    const e = document.getElementById('pwaInfo');
+    if(e){ e.textContent = txt; e.className = 'alert ' + cls; }
+  }
+
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById('installBtn');
+    if(btn){
+      btn.style.display = 'block';
+      btn.onclick = async function(){
+        btn.classList.add('active');
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        btn.style.display = 'none';
+        btn.classList.remove('active');
+      };
+    }
+    info('Panel jest gotowy do instalacji. Naciśnij ZAINSTALUJ APLIKACJĘ.', 'ok');
+  });
+
+  window.addEventListener('load', function(){
+    if ('serviceWorker' in navigator && isHttps) {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then(function(){ info('PWA aktywna. Jeśli przycisk instalacji się nie pojawi, użyj menu Chrome ⋮ → Zainstaluj aplikację.', 'ok'); })
+        .catch(function(){ info('Nie udało się uruchomić Service Worker. Sprawdź, czy panel działa z HTTPS.', 'warn'); });
+    } else if(isFile) {
+      info('Otwierasz panel jako zwykły plik. Chrome nie pozwala wtedy zainstalować aplikacji. Wrzuć folder na HTTPS, np. GitHub Pages/Netlify/własny hosting.', 'warn');
+    } else {
+      info('Do instalacji jako aplikacja wymagany jest HTTPS albo localhost.', 'warn');
+    }
+  });
+})();
+
+</script>
+<style>
+:root{
+  --bg:#05070b;--card:#101a29;--card2:#17263a;--line:#294158;
+  --green:#22e07a;--red:#ff4f4f;--orange:#ffb020;--blue:#39a8ff;
+  --text:#eef6ff;--muted:#8ea7bf;--dark:#223247;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;background:radial-gradient(circle at top,#193552 0%,#07101a 52%,#030509 100%);
+  color:var(--text);font-family:Arial,Helvetica,sans-serif;
+}
+.wrap{max-width:560px;margin:0 auto;padding:18px 18px 34px}
+.header,.card{
+  border:1px solid var(--line);background:linear-gradient(160deg,var(--card),var(--card2));
+  border-radius:24px;padding:18px;box-shadow:0 0 26px rgba(0,0,0,.42);
+}
+h1{margin:0;font-size:31px;letter-spacing:1px}
+.sub{margin-top:8px;color:var(--muted);font-size:14px;line-height:1.35}
+.toprow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.badge{
+  text-align:center;padding:10px;border-radius:999px;font-weight:900;border:1px solid rgba(255,255,255,.12);
+  background:#0d1723;color:var(--muted)
+}
+.badge.ok{background:#082918;color:var(--green);border-color:rgba(34,224,122,.45)}
+.badge.warn{background:#2c2108;color:var(--orange);border-color:rgba(255,176,32,.5)}
+.badge.err{background:#2a1010;color:var(--red);border-color:rgba(255,79,79,.5)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.wide{grid-column:1/3}
+.label{color:var(--muted);font-size:13px;letter-spacing:1px;text-transform:uppercase;margin-bottom:9px}
+.value{font-size:32px;font-weight:900;line-height:1.05}
+.unit{font-size:16px;color:var(--muted);font-weight:700}
+.statusBig{font-size:24px;font-weight:900;letter-spacing:.8px}
+.statusText{margin-top:7px;color:var(--muted);font-size:14px;line-height:1.4}
+.info{display:grid;gap:9px;font-size:15px}
+.row{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.07);padding-bottom:8px;gap:10px}
+.row span:first-child{color:var(--muted)}.row strong{text-align:right;word-break:break-word}
+.signalBar{height:18px;background:#07101a;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:8px}
+.signalFill{height:100%;width:0%;background:linear-gradient(90deg,var(--red),var(--orange),var(--green));transition:width .4s ease}
+.controls{display:grid;gap:10px}
+button{
+  width:100%;padding:16px;border:0;border-radius:18px;color:#fff;font-weight:900;font-size:15px;
+  background:var(--dark);box-shadow:0 8px 18px rgba(0,0,0,.25);transition:transform .08s ease,filter .18s ease,box-shadow .18s ease;
+}
+button:active{transform:scale(.96);filter:brightness(1.35);box-shadow:0 0 18px rgba(57,168,255,.55)}
+button.green{background:var(--green);color:#062012}button.red{background:var(--red)}button.blue{background:var(--blue)}button.orange{background:var(--orange);color:#231600}
+button.active{outline:3px solid rgba(255,255,255,.28);filter:brightness(1.18);box-shadow:0 0 22px rgba(34,224,122,.42)}
+.alerts{display:grid;gap:9px}
+.alert{padding:11px 12px;border-radius:14px;background:#07101a;border:1px solid var(--line);color:var(--muted);font-weight:700}
+.alert.ok{border-color:rgba(34,224,122,.45);color:var(--green)}.alert.warn{border-color:rgba(255,176,32,.5);color:var(--orange)}.alert.err{border-color:rgba(255,79,79,.55);color:var(--red)}
+.log{font-size:13px;color:var(--muted);line-height:1.55;max-height:120px;overflow:auto;background:#07101a;border:1px solid var(--line);border-radius:14px;padding:10px}
+input{width:100%;padding:13px;border-radius:15px;border:1px solid var(--line);background:#09111b;color:#fff;font-size:15px}
+.small,.footer{font-size:12px;color:var(--muted);line-height:1.45;margin-top:10px}.footer{text-align:center;margin-top:16px}
+</style>
+
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#07101a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EKOTRONIK">
+<link rel="apple-touch-icon" href="./icon-192.png">
+
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <h1>EKOTRONIK CHARGER PRO</h1>
+    <div class="sub">Android / Chrome / LTE / MQTT / Mosquitto / panel użytkowy</div>
+    <div class="toprow">
+      <div class="badge err" id="panelStatus">PANEL OFFLINE</div>
+      <div class="badge warn" id="modeBadge">TEST MODE</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><div class="label">Napięcie</div><div class="value"><span id="voltage">--</span> <span class="unit">V</span></div></div>
+    <div class="card"><div class="label">Prąd</div><div class="value"><span id="current">--</span> <span class="unit">A</span></div></div>
+    <div class="card"><div class="label">Moc</div><div class="value"><span id="power">--</span> <span class="unit">W</span></div></div>
+    <div class="card"><div class="label">Temperatura</div><div class="value"><span id="temp">--</span> <span class="unit">°C</span></div></div>
+
+    <div class="card wide">
+      <div class="label">Stan ładowarki</div>
+      <div class="statusBig" id="chargerState">OCZEKIWANIE NA DANE</div>
+      <div class="statusText" id="message">Połącz panel i sprawdź status LTE/MQTT.</div>
+    </div>
+
+    <div class="card wide">
+      <div class="label">Łączność LTE / MQTT</div>
+      <div class="info">
+        <div class="row"><span>LTE</span><strong id="lte">--</strong></div>
+        <div class="row"><span>MQTT</span><strong id="mqtt">--</strong></div>
+        <div class="row"><span>Operator</span><strong id="operator">--</strong></div>
+        <div class="row"><span>RSSI</span><strong id="rssi">--</strong></div>
+        <div class="row"><span>Sygnał</span><strong id="signalTxt">--</strong></div>
+      </div>
+      <div class="signalBar"><div class="signalFill" id="signalFill"></div></div>
+    </div>
+
+    <div class="card wide">
+      <div class="label">Sterowanie ładowarką</div>
+      <div class="controls">
+        <button class="green" id="btnOn" onclick="sendCmdFlash('SSR_ON','btnOn')">START ŁADOWANIA / SSR ON</button>
+        <button class="red" id="btnOff" onclick="sendCmdFlash('SSR_OFF','btnOff')">STOP ŁADOWANIA / SSR OFF</button>
+        <button class="blue" id="btnAuto" onclick="sendCmdFlash('AUTO_ON','btnAuto')">AUTO MODE</button>
+        <button class="orange" id="btnTest" onclick="setLocalMode('TEST')">TEST MODE</button>
+        <button class="blue" id="btnLive" onclick="setLocalMode('LIVE')">LIVE MODE</button>
+        <button class="dark" id="btnPing" onclick="sendCmdFlash('PING','btnPing')">PING / TEST KOMUNIKACJI</button>
+      </div>
+      <div class="small">TEST służy do prób. LIVE traktuj jako tryb docelowy pracy ładowarki.</div>
+    </div>
+
+    <div class="card wide">
+      <div class="label">Alarmy i zabezpieczenia</div>
+      <div class="alerts">
+        <div class="alert ok" id="alarmTemp">TEMP: OK</div>
+        <div class="alert ok" id="alarmLte">LTE: OK</div>
+        <div class="alert ok" id="alarmMqtt">MQTT: OK</div>
+        <div class="alert ok" id="alarmCharge">ŁADOWARKA: OCZEKIWANIE</div>
+      </div>
+    </div>
+
+    <div class="card wide">
+      <div class="label">Parametry urządzenia</div>
+      <div class="info">
+        <div class="row"><span>SSR</span><strong id="ssr">--</strong></div>
+        <div class="row"><span>AUTO</span><strong id="auto">--</strong></div>
+        <div class="row"><span>Uptime</span><strong id="uptime">--</strong></div>
+        <div class="row"><span>IP modemu</span><strong id="ip">--</strong></div>
+        <div class="row"><span>Publikacje ESP</span><strong id="pub">--</strong></div>
+        <div class="row"><span>Komendy</span><strong id="cmd">--</strong></div>
+        <div class="row"><span>Ostatnie dane</span><strong id="last">--</strong></div>
+      </div>
+    </div>
+
+    <div class="card wide">
+      <div class="label">Komunikaty systemowe</div>
+      <div class="log" id="log">Panel uruchomiony.</div>
+    </div>
+
+    <div class="card wide">
+      <div class="label">Konfiguracja</div>
+      <input id="deviceId" value="ekotronik_lte_monitor_piotr_01">
+      <button class="blue" onclick="connectPanel()">POŁĄCZ PANEL</button>
+      <div class="small">Broker: test.mosquitto.org / WebSocket TLS: 8081 /mqtt</div>
+    </div>
+  </div>
+
+  
+<div class="card wide" id="pwaInstallCard">
+  <div class="label">Instalacja aplikacji</div>
+  <button class="green" id="installBtn" style="display:none;">ZAINSTALUJ APLIKACJĘ</button>
+  <div class="alert warn" id="pwaInfo">
+    Jeśli otwierasz plik z poczty lub z pamięci telefonu, Chrome nie pokaże instalacji.
+    Instalacja działa dopiero po uruchomieniu panelu z adresu HTTPS, np. GitHub Pages, Netlify albo własna domena.
+  </div>
+  <div class="small">
+    Po wejściu na adres HTTPS w Chrome użyj: menu ⋮ → Zainstaluj aplikację / Dodaj do ekranu głównego.
+  </div>
+</div>
+
+
+  <div class="footer">EKOTRONIK CHARGER PRO — FINAL PANEL ANDROID</div>
+</div>
+
+<script>
+let client=null, commandTopic="", lastDataMs=0, localMode="TEST";
+function el(id){return document.getElementById(id)}
+function setBadge(id,txt,type){const e=el(id);e.textContent=txt;e.className="badge "+type}
+function logMsg(t){const d=new Date().toLocaleTimeString();el("log").innerHTML="["+d+"] "+t+"<br>"+el("log").innerHTML}
+function val(x,d="--"){return (x===undefined||x===null||x===""||Number.isNaN(x))?d:x}
+function num(x,d){const v=Number(x);return Number.isFinite(v)?v.toFixed(d):"--"}
+function connectPanel(){
+ const device=el("deviceId").value.trim();
+ const telemetryTopic="ekotronik/"+device+"/telemetry";
+ const statusTopic="ekotronik/"+device+"/status";
+ commandTopic="ekotronik/"+device+"/cmd";
+ const cid="EKOTRONIK_CHARGER_ANDROID_"+Math.random().toString(16).slice(2);
+ client=new Paho.Client("test.mosquitto.org",8081,"/mqtt",cid);
+ client.onConnectionLost=function(){setBadge("panelStatus","PANEL OFFLINE","err");logMsg("Utracono połączenie z brokerem MQTT.");};
+ client.onMessageArrived=function(msg){
+   const p=msg.payloadString.trim();
+   if(p.charAt(0)==="{") handleTelemetry(p,msg.destinationName);
+   else if(msg.destinationName.endsWith("/status")) logMsg("STATUS: "+p);
+ };
+ setBadge("panelStatus","ŁĄCZENIE...","warn");
+ client.connect({useSSL:true,timeout:10,onSuccess:function(){
+   setBadge("panelStatus","PANEL ONLINE","ok");
+   client.subscribe(telemetryTopic);client.subscribe(statusTopic);
+   client.subscribe("ekotronik/lte/telemetry");client.subscribe("ekotronik/lte/json");client.subscribe("ekotronik/lte/status");
+   logMsg("Panel połączony z MQTT.");
+   sendCmd("PING");
+ },onFailure:function(){setBadge("panelStatus","BŁĄD MQTT","err");logMsg("Błąd połączenia MQTT.");}});
+}
+function sendCmd(cmd){
+ if(!client||!client.isConnected()){setBadge("panelStatus","BRAK MQTT","err");logMsg("Nie wysłano komendy — brak MQTT.");return;}
+ let m=new Paho.Message(cmd);m.destinationName=commandTopic;client.send(m);
+ let m2=new Paho.Message(cmd);m2.destinationName="ekotronik/lte/cmd";client.send(m2);
+ logMsg("Wysłano komendę: "+cmd);
+}
+function sendCmdFlash(cmd,btn){
+ const b=el(btn);b.classList.add("active");setTimeout(()=>b.classList.remove("active"),450);sendCmd(cmd);
+}
+function setLocalMode(m){
+ localMode=m;
+ if(m==="LIVE"){setBadge("modeBadge","LIVE MODE","ok");logMsg("Przełączono panel lokalnie na LIVE MODE.");}
+ else{setBadge("modeBadge","TEST MODE","warn");logMsg("Przełączono panel lokalnie na TEST MODE.");}
+}
+function safeParse(payload){return JSON.parse(payload.replace(/:nan/g,":null").replace(/:NaN/g,":null").replace(/:inf/g,":null").replace(/:Infinity/g,":null"));}
+function handleTelemetry(payload,topic){
+ try{
+  const j=safeParse(payload);lastDataMs=Date.now();
+  el("voltage").textContent=num(j.voltage,2);el("current").textContent=num(j.current,3);el("power").textContent=num(j.power,1);el("temp").textContent=num(j.temp,1);
+  el("lte").textContent=val(j.lte);el("mqtt").textContent=val(j.mqtt);el("operator").textContent=val(j.operator);el("rssi").textContent=val(j.rssi)+" dBm";
+  el("signalTxt").textContent=val(j.signal)+" %";el("signalFill").style.width=Math.max(0,Math.min(100,Number(j.signal)||0))+"%";
+  el("ssr").textContent=val(j.ssr);el("auto").textContent=val(j.auto);el("uptime").textContent=val(j.uptime);el("ip").textContent=val(j.ip);el("pub").textContent=val(j.pub);el("cmd").textContent=val(j.cmd);
+  el("last").textContent="teraz";
+  updateState(j);
+  setBadge("panelStatus","PANEL ONLINE","ok");
+ }catch(e){logMsg("Błąd JSON: "+e);}
+}
+function updateState(j){
+ const temp=Number(j.temp), current=Number(j.current), voltage=Number(j.voltage);
+ const lte=String(j.lte), mqtt=String(j.mqtt), ssr=String(j.ssr), auto=String(j.auto);
+ if(String(j.mode)==="TEST" && localMode!=="LIVE") setBadge("modeBadge","TEST MODE","warn");
+ if(localMode==="LIVE") setBadge("modeBadge","LIVE MODE","ok");
+ el("alarmLte").className=lte==="ON"?"alert ok":"alert err";el("alarmLte").textContent="LTE: "+(lte==="ON"?"OK":"BRAK");
+ el("alarmMqtt").className=mqtt==="ON"?"alert ok":"alert err";el("alarmMqtt").textContent="MQTT: "+(mqtt==="ON"?"OK":"BRAK");
+ if(Number.isFinite(temp)&&temp>=70){el("alarmTemp").className="alert err";el("alarmTemp").textContent="TEMP: ALARM "+temp.toFixed(1)+" °C";}
+ else if(Number.isFinite(temp)&&temp>=55){el("alarmTemp").className="alert warn";el("alarmTemp").textContent="TEMP: UWAGA "+temp.toFixed(1)+" °C";}
+ else{el("alarmTemp").className="alert ok";el("alarmTemp").textContent="TEMP: OK";}
+ let state="STANDBY", msg="System gotowy.";
+ if(ssr==="ON" && current>0.15){state="ŁADOWANIE";msg="Ładowarka pracuje, pobór prądu aktywny.";el("alarmCharge").className="alert ok";el("alarmCharge").textContent="ŁADOWARKA: ŁADOWANIE";}
+ else if(ssr==="ON"){state="SSR ON / BRAK OBCIĄŻENIA";msg="SSR załączony, ale prąd ładowania jest niski lub zerowy.";el("alarmCharge").className="alert warn";el("alarmCharge").textContent="ŁADOWARKA: BRAK POBORU";}
+ else{state="STOP / OCZEKIWANIE";msg="Wyjście SSR jest wyłączone.";el("alarmCharge").className="alert ok";el("alarmCharge").textContent="ŁADOWARKA: STOP";}
+ if(Number.isFinite(temp)&&temp>=70){state="ALARM TEMPERATURY";msg="Temperatura przekroczyła próg bezpieczeństwa.";}
+ el("chargerState").textContent=state;el("message").textContent=msg+" AUTO: "+auto+" / "+localMode;
+}
+setInterval(function(){
+ if(lastDataMs>0){
+  const sec=Math.round((Date.now()-lastDataMs)/1000);el("last").textContent=sec+" s temu";
+  if(sec>12){setBadge("panelStatus","BRAK DANYCH","err");logMsg("Brak nowych danych ponad 12 s.");}
+ }
+},1000);
+
+(function(){
+  let deferredPrompt = null;
+  const isFile = location.protocol === 'file:';
+  const isHttps = location.protocol === 'https:' || location.hostname === 'localhost';
+
+  function info(txt, cls){
+    const e = document.getElementById('pwaInfo');
+    if(e){ e.textContent = txt; e.className = 'alert ' + cls; }
+  }
+
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault();
+    deferredPrompt = e;
+    const btn = document.getElementById('installBtn');
+    if(btn){
+      btn.style.display = 'block';
+      btn.onclick = async function(){
+        btn.classList.add('active');
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        btn.style.display = 'none';
+        btn.classList.remove('active');
+      };
+    }
+    info('Panel jest gotowy do instalacji. Naciśnij ZAINSTALUJ APLIKACJĘ.', 'ok');
+  });
+
+  window.addEventListener('load', function(){
+    if ('serviceWorker' in navigator && isHttps) {
+      navigator.serviceWorker.register('./service-worker.js')
+        .then(function(){ info('PWA aktywna. Jeśli przycisk instalacji się nie pojawi, użyj menu Chrome ⋮ → Zainstaluj aplikację.', 'ok'); })
+        .catch(function(){ info('Nie udało się uruchomić Service Worker. Sprawdź, czy panel działa z HTTPS.', 'warn'); });
+    } else if(isFile) {
+      info('Otwierasz panel jako zwykły plik. Chrome nie pozwala wtedy zainstalować aplikacji. Wrzuć folder na HTTPS, np. GitHub Pages/Netlify/własny hosting.', 'warn');
+    } else {
+      info('Do instalacji jako aplikacja wymagany jest HTTPS albo localhost.', 'warn');
+    }
+  });
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+EKOTRONIK CHARGER PRO — PWA ANDROID FIX
+
+WAŻNE:
+Chrome nie pokaże opcji „Zainstaluj aplikację”, jeśli panel jest otwarty:
+- z poczty,
+- z załącznika,
+- z pamięci telefonu jako zwykły plik file://.
+
+Żeby instalacja działała, cały folder musi być uruchomiony z adresu HTTPS.
+
+Najprostsze opcje:
+1. Wrzuć zawartość folderu na hosting strony / domenę.
+2. Albo użyj GitHub Pages / Netlify.
+3. Potem otwórz w telefonie Chrome adres HTTPS do pliku index.html.
+4. Chrome pokaże „Zainstaluj aplikację” albo:
+   menu ⋮ → Zainstaluj aplikację / Dodaj do ekranu głównego.
+
+Pliki w paczce:
+- index.html
+- manifest.json
+- service-worker.js
+- icon-192.png
+- icon-512.png
